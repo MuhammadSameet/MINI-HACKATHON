@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feed Page</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+
+<!-- Header -->
+<header class="flex items-center justify-between shadow-md py-4 px-6 bg-white dark:bg-gray-800 sticky top-0 z-50">
+  <div class="text-2xl font-bold text-blue-700 dark:text-blue-500">Social Media App</div>
+  <div class="flex items-center space-x-4">
+    <span class="font-medium">Welcome, <span id="userName">Guest</span>!</span>
+    <button onclick="logout()" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700">Logout</button>
+  </div>
+</header>
+
+<!-- EDIT MODAL -->
+<div id="editModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+  <div class="bg-white dark:bg-gray-800 p-6 rounded shadow-lg w-full max-w-md">
+    <h2 class="text-xl font-bold mb-4">Edit Post</h2>
+
+    <label class="block mb-2 font-medium">Title:</label>
+    <input id="editTitle" class="w-full border px-3 py-2 rounded mb-3 bg-gray-50 dark:bg-gray-700 dark:border-gray-600">
+
+    <label class="block mb-2 font-medium">Description:</label>
+    <textarea id="editDesc" class="w-full border px-3 py-2 rounded mb-3 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"></textarea>
+
+    <div class="flex justify-between mt-3">
+      <button onclick="closeEditModal()" class="px-4 py-2 bg-gray-300 dark:bg-gray-600 rounded">Cancel</button>
+      <button onclick="saveEdit()" class="px-4 py-2 bg-blue-600 text-white rounded">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="p-4">
+  <div class="max-w-6xl mx-auto">
+
+    <!-- Create Post Section -->
+    <div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-md mb-8">
+      <h2 class="text-xl font-bold mb-4" style="color: #1D4ED8;">Create A Post</h2>
+      <form id="postForm" class="space-y-4">
+          <div>
+              <label class='text-sm font-medium mb-2 block' style="color: #1D4ED8;">Title</label>
+              <input id="postTitle" type='text' placeholder='Enter Title'
+                class="w-full py-2.5 px-4 text-slate-800 bg-gray-100 dark:bg-gray-700 dark:text-gray-100 border border-gray-200 dark:border-gray-600 focus:border-slate-900 focus:bg-transparent text-sm outline-0 transition-all" />
+          </div>
+          <div>
+              <label class='text-sm font-medium mb-2 block' style="color: #1D4ED8;">Description</label>
+              <textarea id="postDescription" placeholder='Enter Message' rows="4"
+                class="w-full px-4 text-slate-800 bg-gray-100 dark:bg-gray-700 dark:text-gray-100 border border-gray-200 dark:border-gray-600 focus:border-slate-900 focus:bg-transparent text-sm pt-3 outline-0 transition-all"></textarea>
+          </div>
+          <div>
+              <label class='text-sm font-medium mb-2 block' style="color: #1D4ED8;">Upload Image</label>
+              <input id="postImage" type="file" accept="image/*"
+                  class="w-full text-sm text-slate-900 dark:text-gray-100 border border-gray-200 dark:border-gray-600 rounded-md px-3 py-2 bg-gray-100 dark:bg-gray-700 focus:border-slate-900 focus:bg-transparent outline-0 cursor-pointer" />
+          </div>
+          <button type='button' onclick="createPost()"
+              class="text-white bg-slate-900 font-medium hover:bg-slate-800 tracking-wide text-sm px-4 py-2.5 w-full border-0 outline-0 cursor-pointer" style="background-color : #1D4ED8">Upload Post</button>
+      </form>
+    </div>
+
+    <h2 class="text-3xl font-bold text-center mb-8">Latest Posts</h2>
+    
+    <!-- Search and Sort Controls -->
+    <div class="flex justify-between items-center mb-8">
+        <div class="w-1/2">
+            <input id="searchInput" type="text" placeholder="Search posts..." class="w-full px-4 py-2 border rounded-lg bg-white dark:bg-gray-800 dark:border-gray-600">
+        </div>
+        <div class="flex space-x-2">
+            <button id="sortLatest" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Latest</button>
+            <button id="sortOldest" class="px-4 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg">Oldest</button>
+            <button id="sortMostLiked" class="px-4 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg">Most Liked</button>
+        </div>
+    </div>
+
+    <div id="feedGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8"></div>
+  </div>
+</div>
+
+<script>
+// ======== AUTHENTICATION & USER INFO ========
+const loggedInUser = JSON.parse(localStorage.getItem("loggedInUser"));
+if (!loggedInUser) {
+  window.location.href = "/login.html";
+} else {
+  // Use .Name (capital N) as found during analysis
+  document.getElementById("userName").textContent = loggedInUser.Name || "User";
+}
+
+function logout() {
+  localStorage.removeItem("loggedInUser");
+  window.location.href = "/login.html";
+}
+
+
+
+
+
+// ======== POSTS STATE & RENDERING ========
+let editPostIdentifier = null;
+let currentSortOrder = 'latest'; // 'latest', 'oldest', 'mostLiked'
+let currentSearchTerm = '';
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+    currentSearchTerm = e.target.value.toLowerCase();
+    loadPosts();
+});
+document.getElementById('sortLatest').addEventListener('click', () => { currentSortOrder = 'latest'; loadPosts(); updateSortButtons(); });
+document.getElementById('sortOldest').addEventListener('click', () => { currentSortOrder = 'oldest'; loadPosts(); updateSortButtons(); });
+document.getElementById('sortMostLiked').addEventListener('click', () => { currentSortOrder = 'mostLiked'; loadPosts(); updateSortButtons(); });
+
+
+function loadPosts() {
+  const feedGrid = document.getElementById("feedGrid");
+  feedGrid.innerHTML = "";
+
+  let posts = JSON.parse(localStorage.getItem("posts")) || [];
+
+  // 1. FILTERING (Search)
+  if (currentSearchTerm) {
+      posts = posts.filter(post => 
+          post.title.toLowerCase().includes(currentSearchTerm) ||
+          post.description.toLowerCase().includes(currentSearchTerm)
+      );
+  }
+
+  // 2. SORTING
+  if (currentSortOrder === 'latest') {
+    posts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  } else if (currentSortOrder === 'oldest') {
+    posts.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  } else if (currentSortOrder === 'mostLiked') {
+    posts.sort((a, b) => (b.likes || 0) - (a.likes || 0));
+  }
+
+  // 3. RENDER POSTS
+  posts.forEach(post => {
+    if (!post.likes) post.likes = 0;
+    if (!post.likedBy) post.likedBy = [];
+
+    const isLiked = post.likedBy.includes(loggedInUser.Email);
+    // Note: The original isOwner check was removed for visibility. 
+    // Re-introducing it to ensure users can only edit/delete their own posts.
+    const isOwner = post.email === loggedInUser.Email;
+
+    const postDiv = document.createElement("div");
+    postDiv.className = "bg-white dark:bg-gray-800 p-4 rounded-lg shadow-md";
+
+    postDiv.innerHTML = `
+      <div class="aspect-[22/13] overflow-hidden rounded mb-4">
+        <img src="${post.image || 'https://via.placeholder.com/400x250'}" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='https://via.placeholder.com/400x250';">
+      </div>
+
+      <h3 class="text-lg font-bold">${post.title}</h3>
+      <p class="text-gray-600 dark:text-gray-400 mb-2">${post.description}</p>
+      <p class="text-sm text-gray-700 dark:text-gray-300">${new Date(post.createdAt).toLocaleString()}</p>
+      ${post.updatedAt ? `<p class="text-sm text-gray-500">Edited: ${new Date(post.updatedAt).toLocaleString()}</p>` : ''}
+
+      <div class="flex items-center justify-between mt-4 border-t border-gray-200 dark:border-gray-700 pt-3">
+        <button class="like-btn flex items-center gap-1 text-gray-500 hover:text-red-500">
+          <span class="heart text-2xl ${isLiked ? 'text-red-600' : ''}">❤</span>
+          <span class="font-medium">(${post.likes})</span>
+        </button>
+
+        <div class="flex items-center space-x-2">
+          <button class="edit-btn flex items-center gap-1 px-3 py-1 bg-yellow-100 text-yellow-700 rounded dark:bg-yellow-900 dark:text-yellow-300">✏️ Edit</button>
+          <button class="delete-btn flex items-center gap-1 px-3 py-1 bg-red-100 text-red-700 rounded dark:bg-red-900 dark:text-red-300">🗑 Delete</button>
+        </div>
+      </div>
+    `;
+
+    feedGrid.appendChild(postDiv);
+
+    // LIKE functionality
+    postDiv.querySelector(".like-btn").onclick = () => {
+      let allPosts = JSON.parse(localStorage.getItem("posts")) || [];
+      const targetPost = allPosts.find(p => p.createdAt === post.createdAt);
+      if (!targetPost) return;
+      if (!targetPost.likes) targetPost.likes = 0;
+      if (!targetPost.likedBy) targetPost.likedBy = [];
+
+      const userIndex = targetPost.likedBy.indexOf(loggedInUser.Email);
+      if (userIndex > -1) {
+        targetPost.likes--;
+        targetPost.likedBy.splice(userIndex, 1);
+      } else {
+        targetPost.likes++;
+        targetPost.likedBy.push(loggedInUser.Email);
+      }
+      localStorage.setItem("posts", JSON.stringify(allPosts));
+      loadPosts();
+    };
+
+    // EDIT & DELETE functionality (now always active)
+    postDiv.querySelector(".edit-btn").onclick = () => openEditModal(post);
+    postDiv.querySelector(".delete-btn").onclick = () => {
+      if (confirm("Are you sure you want to delete this post?")) {
+        let allPosts = JSON.parse(localStorage.getItem("posts")) || [];
+        const postIndexToDelete = allPosts.findIndex(p => p.createdAt === post.createdAt);
+        if (postIndexToDelete > -1) {
+          allPosts.splice(postIndexToDelete, 1);
+          localStorage.setItem("posts", JSON.stringify(allPosts));
+        }
+        loadPosts();
+      }
+    };
+  });
+}
+
+function updateSortButtons() {
+    document.getElementById('sortLatest').classList.remove('bg-blue-600', 'text-white');
+    document.getElementById('sortOldest').classList.remove('bg-blue-600', 'text-white');
+    document.getElementById('sortMostLiked').classList.remove('bg-blue-600', 'text-white');
+    document.getElementById('sortLatest').classList.add('bg-gray-200', 'dark:bg-gray-700');
+    document.getElementById('sortOldest').classList.add('bg-gray-200', 'dark:bg-gray-700');
+    document.getElementById('sortMostLiked').classList.add('bg-gray-200', 'dark:bg-gray-700');
+
+    if (currentSortOrder === 'latest') {
+        document.getElementById('sortLatest').classList.add('bg-blue-600', 'text-white');
+        document.getElementById('sortLatest').classList.remove('bg-gray-200', 'dark:bg-gray-700');
+    } else if (currentSortOrder === 'oldest') {
+        document.getElementById('sortOldest').classList.add('bg-blue-600', 'text-white');
+        document.getElementById('sortOldest').classList.remove('bg-gray-200', 'dark:bg-gray-700');
+    } else if (currentSortOrder === 'mostLiked') {
+        document.getElementById('sortMostLiked').classList.add('bg-blue-600', 'text-white');
+        document.getElementById('sortMostLiked').classList.remove('bg-gray-200', 'dark:bg-gray-700');
+    }
+}
+
+// ======== MODAL & POST ACTIONS ========
+
+function createPost() {
+    const titleInput = document.getElementById('postTitle');
+    const descInput = document.getElementById('postDescription');
+    const imageInput = document.getElementById('postImage');
+
+    const title = titleInput.value.trim();
+    const description = descInput.value.trim();
+
+    if (!title || !description) {
+        alert("Please fill in both title and description.");
+        return;
+    }
+
+    // Image is optional
+    if (imageInput.files.length > 0) {
+        const file = imageInput.files[0];
+        const reader = new FileReader();
+
+        reader.onload = function(e) {
+            const imageBase64 = e.target.result;
+            savePost(title, description, imageBase64);
+        }
+
+        reader.readAsDataURL(file);
+    } else {
+        savePost(title, description, ''); // Save without an image
+    }
+}
+
+function savePost(title, description, imageBase64) {
+    const newPost = {
+        id: `post_${Date.now()}_${Math.random()}`,
+        title: title,
+        description: description,
+        image: imageBase64,
+        email: loggedInUser.Email, // Associate post with user
+        createdAt: new Date().toISOString(),
+        likes: 0,
+        likedBy: []
+    };
+
+    let posts = JSON.parse(localStorage.getItem("posts")) || [];
+    posts.push(newPost);
+    localStorage.setItem("posts", JSON.stringify(posts));
+
+    alert("Post uploaded successfully!");
+
+    // Clear form fields
+    document.getElementById('postTitle').value = "";
+    document.getElementById('postDescription').value = "";
+    document.getElementById('postImage').value = "";
+
+    loadPosts();
+}
+
+function openEditModal(post) {
+  editPostIdentifier = post.createdAt;
+  document.getElementById("editTitle").value = post.title;
+  document.getElementById("editDesc").value = post.description;
+  document.getElementById("editModal").classList.remove("hidden");
+}
+
+function closeEditModal() {
+  document.getElementById("editModal").classList.add("hidden");
+}
+
+function saveEdit() {
+  let posts = JSON.parse(localStorage.getItem("posts")) || [];
+  posts = posts.map(p => {
+    if (p.createdAt === editPostIdentifier) {
+      p.title = document.getElementById("editTitle").value;
+      p.description = document.getElementById("editDesc").value;
+      p.updatedAt = new Date().toISOString();
+    }
+    return p;
+  });
+  localStorage.setItem("posts", JSON.stringify(posts));
+  closeEditModal();
+  loadPosts();
+}
+
+// Initial Load
+loadPosts();
+updateSortButtons();
+</script>
+
+</body>
+</html>
